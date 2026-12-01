@@ -401,6 +401,16 @@ button {
   color: var(--text-dim);
 }
 
+.ime-note code,
+.feedback .jp-mini code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.95em;
+  color: var(--text);
+}
+
 /* 非触屏: 不可编辑的答题展示区(避开系统输入法), 视觉上跟输入框一致 */
 .answer-display {
   line-height: 1.25;

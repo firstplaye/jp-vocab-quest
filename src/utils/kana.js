@@ -51,6 +51,22 @@ export function judge(input, answer, opts = {}) {
 }
 
 /**
+ * 同一个输入可能有多种读法(见 romaji.js 的 finalizeVariants), 逐一判定, 任一种对上就算对。
+ * 都不对时返回第一种读法的结果 —— 它对应最标准的罗马字写法, 报错信息用它更准确。
+ * @param {string[]} inputs 输入候选(第 0 个是标准读法)
+ * @param {string} answer 正确答案(假名)
+ * @param {{allowHiraganaForKatakana?: boolean}} [opts]
+ * @returns {{status:'empty'|'correct'|'kanaType'|'wrong', need?:string, kanaAlt?:boolean, variantIndex:number}}
+ *   variantIndex: 对上的那个读法在 inputs 里的下标(-1 表示都没对上)
+ */
+export function judgeVariants(inputs, answer, opts = {}) {
+  const list = (Array.isArray(inputs) ? inputs : [inputs]).filter(Boolean)
+  const results = list.map((i) => judge(i, answer, opts))
+  const hit = results.findIndex((r) => r.status === 'correct')
+  return { ...(results[hit] ?? results[0] ?? { status: 'empty' }), variantIndex: hit }
+}
+
+/**
  * 提示: 返回答案的前若干假名 + 剩余用 ○ 占位
  */
 export function hintFor(answer, count = 1) {

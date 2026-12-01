@@ -78,11 +78,14 @@ const VOWEL_RE = /[aiueoy]/
  * 把「罗马字 + 假名」的混合文本转换成假名。
  * @param {string} raw 输入框里的原始文本
  * @param {'hiragana'|'katakana'} [script] 输出哪种假名
+ * @param {{forceNasal?: boolean}} [opts]
+ *   forceNasal: 「n」后面跟元音时也当拨音, 即 nni → んい、nna → んあ(默认是 んに / んな)
  * @returns {{kana: string, pending: string}}
  *   kana: 已经能确定的假名; pending: 末尾还没打完的罗马字(例如只打了个 "k")
  */
-export function convert(raw, script = 'hiragana') {
+export function convert(raw, script = 'hiragana', opts = {}) {
   const katakana = script === 'katakana'
+  const forceNasal = !!opts.forceNasal
   const emit = (k) => (katakana ? toKatakana(k) : k)
 
   let out = ''
@@ -120,7 +123,14 @@ export function convert(raw, script = 'hiragana') {
           if (third === undefined) break
           // 「nna」= んな → 前一个 n 是 ん; 「nnp」= んぱ → 两个 n 一起是 ん
           out += emit('ん')
-          buf = buf.slice(VOWEL_RE.test(third) ? 1 : 2)
+          // forceNasal: 后面接元音时也把两个 n 一起吃掉, 让元音自己成假名(nni → んい)
+          buf = buf.slice(forceNasal ? 2 : VOWEL_RE.test(third) ? 1 : 2)
+          continue
+        }
+        // forceNasal: 「ni」也读成「んい」(标准读法是「に」)
+        if (forceNasal && second !== undefined && second !== 'y' && VOWEL_RE.test(second)) {
+          out += emit('ん')
+          buf = buf.slice(1)
           continue
         }
         if (second !== undefined && !VOWEL_RE.test(second)) {
@@ -162,12 +172,30 @@ export function convert(raw, script = 'hiragana') {
  * 提交答案时用: 把末尾没打完的罗马字补完(「n」→「ん」), 其余不完整的忽略。
  * @param {string} raw 输入框里的原始文本
  * @param {'hiragana'|'katakana'} [script] 输出哪种假名
+ * @param {{forceNasal?: boolean}} [opts] 见 convert()
  * @returns {string} 最终答案
  */
-export function finalize(raw, script = 'hiragana') {
-  const { kana, pending } = convert(raw, script)
+export function finalize(raw, script = 'hiragana', opts = {}) {
+  const { kana, pending } = convert(raw, script, opts)
   if (!pending.endsWith('n')) return kana
   return kana + (script === 'katakana' ? 'ン' : 'ん')
+}
+
+/**
+ * 同一串罗马字的两种读法, 判定时两种都接受:
+ *   标准读法: nni → んに、nna → んな (和系统输入法一致)
+ *   宽松读法: nni → んい、nna → んあ (n 一律当拨音)
+ * 「ん + 元音」的词(はんえい / げんいん / せんい …)标准写法要打 n'(han'ei),
+ * 但很多人会直接打 hannei / hanei, 按标准读法就变成了 はんねい / はねい。
+ * 两种读法里只要有一种和答案一致就算对。
+ * @param {string} raw 输入框里的原始文本
+ * @param {'hiragana'|'katakana'} [script]
+ * @returns {string[]} 去重后的候选答案
+ */
+export function finalizeVariants(raw, script = 'hiragana') {
+  const primary = finalize(raw, script)
+  const nasal = finalize(raw, script, { forceNasal: true })
+  return nasal === primary ? [primary] : [primary, nasal]
 }
 
 /**

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { judge, hintFor, shuffle } from '../utils/kana.js'
-import { convert, finalize, mergeInputValue, previewPending } from '../utils/romaji.js'
+import { judgeVariants, hintFor, shuffle } from '../utils/kana.js'
+import { convert, finalize, finalizeVariants, mergeInputValue, previewPending } from '../utils/romaji.js'
 import { useProgress } from '../composables/useProgress.js'
 
 const props = defineProps({
@@ -72,8 +72,14 @@ const pendingText = computed(() => previewPending(parts.value.pending, kanaScrip
 /** 展示区显示内容 = 已确定的假名 + 没打完的罗马字(带 nn → ん 预览) */
 const fieldText = computed(() => parts.value.kana + pendingText.value)
 
-/** 提交给 judge() 的答案(末尾没打完的罗马字会补完) */
+/** 标准读法的答案(末尾没打完的罗马字会补完); 提示「你写的是：」时显示它 */
 const answerText = computed(() => finalize(raw.value, kanaScript.value))
+
+/**
+ * 同一个输入的两种读法(标准: nni → んに / 宽松: nni → んい),
+ * 「ん + 元音」的词打 hannei 也算对, 见 romaji.js 的 finalizeVariants()
+ */
+const answerVariants = computed(() => finalizeVariants(raw.value, kanaScript.value))
 
 const placeholder = computed(() =>
   kanaScript.value === 'katakana' ? '直接打罗马字，例：kopi- → コピー' : '直接打罗马字，例：ka → か'
@@ -222,7 +228,7 @@ function submit() {
   const w = current.value
   if (!w) return
   const typed = answerText.value
-  const r = judge(typed, w.kana)
+  const r = judgeVariants(answerVariants.value, w.kana)
 
   if (r.status === 'empty') return
 
@@ -234,7 +240,7 @@ function submit() {
   if (r.status === 'correct') {
     streak.value += 1
     bestStreak.value = Math.max(bestStreak.value, streak.value)
-    feedback.value = { status: 'correct', kanaAlt: !!r.kanaAlt }
+    feedback.value = { status: 'correct', kanaAlt: !!r.kanaAlt, romajiAlt: r.variantIndex > 0 }
     record(true)
     setTimeout(() => {
       if (feedback.value?.status === 'correct') next()
@@ -379,7 +385,10 @@ const optionClass = (opt) => {
           @compositionend="onCompositionEnd"
           @keydown.enter="onEnter"
         />
-        <p class="ime-note">直接打罗马字，不用切换输入法；非假名字符会被忽略</p>
+        <p class="ime-note">
+          直接打罗马字，不用切换输入法；非假名字符会被忽略 · 拨音后面接元音（んい・んえ）打
+          <code>n'</code> 或 <code>nn</code> 都算对
+        </p>
       </template>
 
       <div v-else class="choice-grid">
@@ -400,6 +409,9 @@ const optionClass = (opt) => {
           ✅ 正确！<span class="jp">{{ current.jp }}</span>
           <span v-if="current.kana !== current.jp" class="jp-mini">（{{ current.kana }}）</span>
           <div v-if="feedback.kanaAlt" class="jp-mini">外来语通常写作片假名，平假名也接受</div>
+          <div v-if="feedback.romajiAlt" class="jp-mini">
+            拨音后面接元音（んい・んえ）标准写法是 <code>n'</code>，这两种写法都算对
+          </div>
         </template>
         <template v-else-if="feedback.status === 'kanaType'">
           ⚠️ 假名种类不对，本题需要输入<strong>{{ feedback.need }}</strong>。你写的是：
