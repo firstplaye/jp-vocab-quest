@@ -296,6 +296,46 @@ for (const f of ADD_WORDS) {
 const l31 = result.find((x) => x.id === 31)
 if (l31) l31.words = l31.words.filter((w) => KANJI.test(w.cn))
 
+/**
+ * 6e. SES 技术日语扩充表 (scripts/source/vocab-extra.tsv)
+ *   来源: 《安信_SES技术日语词汇扩充表.xlsx》的「单词总表」工作表, 已导出成制表符分隔的
+ *   文本, 这样这个脚本不用为了读 xlsx 再引入 zip 依赖。
+ *   列: 课次 / 标题 / 日语单词 / 读音 / 中文意思 / 学习备注
+ *   词形、读音都是现成的, 不需要再像原文档那样从括号里猜读音。
+ */
+const EXTRA_SRC = path.join(__dirname, 'source', 'vocab-extra.tsv')
+const EXTRA_GROUP = 'SES 技术日语扩充'
+
+/** 依据词形判定题型(汉字词 / 外来语 / 纯假名) */
+function typeOfEntry(jp) {
+  if (KANJI.test(jp)) return 'kanji'
+  if (KATA.test(jp) && !HIRA.test(jp)) return 'katakana'
+  return 'kana'
+}
+
+if (fs.existsSync(EXTRA_SRC)) {
+  const rows = fs.readFileSync(EXTRA_SRC, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)
+  for (const row of rows) {
+    if (!row.trim()) continue
+    const [idStr, title, jp, kana, cn] = row.split('\t').map((s) => (s ?? '').trim())
+    const id = Number(idStr)
+    if (!Number.isInteger(id) || id <= 0) continue // 表头 / 空行
+    if (!jp || !kana) {
+      report.push(`[扩充表] 缺词形或读音: ${row}`)
+      continue
+    }
+    let lesson = result.find((l) => l.id === id)
+    if (!lesson) {
+      lesson = { id, title, group: EXTRA_GROUP, words: [] }
+      result.push(lesson)
+    }
+    // 同一课里重复的词只收一次
+    if (lesson.words.some((w) => w.jp === jp)) continue
+    lesson.words.push({ jp, kana, cn, type: typeOfEntry(jp) })
+  }
+  result.sort((a, b) => a.id - b.id)
+}
+
 /** 7. 全部词条解析完后再体检(此时折行续接已完成) */
 for (const l of result) {
   for (const w of l.words) {
@@ -303,7 +343,10 @@ for (const l of result) {
     if (w.type === 'raw') report.push(`[L${l.id}] 无假名: ${w.jp} / ${w.cn}`)
     // 读音退化成词形(没给读音)时会混进汉字, 这种题答题区打不出来
     if (KANJI.test(w.kana)) report.push(`[L${l.id}] 读音含汉字: ${w.jp} → ${w.kana} / ${w.cn}`)
-    if (/[A-Za-z]/.test(w.jp)) report.push(`[L${l.id}] 词形含英文: ${w.jp} (${w.kana}) / ${w.cn}`)
+    // 词形里混进英文单词(例如误收的「Java：ジャバ」)。像 NULL値 这种只有一部分是英文的
+    // 术语是正常词条, 所以只在词形里没有任何日语字符时才报
+    if (!/[\u3041-\u309F\u30A0-\u30FF\u4E00-\u9FFF]/.test(w.jp))
+      report.push(`[L${l.id}] 词形含英文: ${w.jp} (${w.kana}) / ${w.cn}`)
   }
 }
 

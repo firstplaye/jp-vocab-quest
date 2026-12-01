@@ -166,7 +166,7 @@ function resetAll() {
   <WrongBookView v-else-if="view === 'wrong'" @practice="startWrong" @home="view = 'home'" />
 
   <p class="footer-note">
-    词库来自《软件工程师日语词汇表》，共 {{ lessons.length }} 课。进度保存在本机浏览器中。<br />
+    词库来自《软件工程师日语词汇表》与《安信 SES 技术日语词汇扩充表》，共 {{ lessons.length }} 关。进度保存在本机浏览器中。<br />
     汉字词输入平假名，外来语输入片假名（写平假名也算对）· 已答对的词下次不再出现 · 手机可用日语输入法直接作答
   </p>
 </template>

@@ -12,6 +12,18 @@ const lessons = lessonsData.lessons
 const progress = useProgress()
 
 const totalWords = computed(() => lessons.reduce((n, l) => n + l.words.length, 0))
+
+/** 词库分两部分(原词汇表 / SES 扩充表), 按 lessons.json 里相邻的 group 分段展示 */
+const groups = computed(() => {
+  const out = []
+  for (const l of lessons) {
+    const name = l.group ?? ''
+    const g = out.find((x) => x.name === name)
+    if (g) g.lessons.push(l)
+    else out.push({ name, lessons: [l] })
+  }
+  return out
+})
 const mastered = progress.totalMastered
 const accuracy = progress.accuracy
 const wrongCount = computed(() => progress.wrongList.value.length)
@@ -68,19 +80,24 @@ const titleOf = (l) => `第${l.id}课 ${l.title}`
     </span>
   </div>
 
-  <div class="lesson-grid">
-    <button v-for="l in lessons" :key="l.id" class="card lesson-card" @click="emit('start-lesson', l.id)">
-      <span v-if="statOf(l.id).cleared" class="badge-clear">🏅</span>
-      <div class="lesson-no">第 {{ l.id }} 课</div>
-      <div class="lesson-title">{{ l.title }}</div>
-      <div class="bar">
-        <i :style="{ width: masteredOf(l.id, l.words.length).pct + '%' }" />
-      </div>
-      <div class="lesson-meta">
-        <span>{{ masteredOf(l.id, l.words.length).n }} / {{ l.words.length }} 词</span>
-        <span v-if="statOf(l.id).best">最佳 {{ Math.round(statOf(l.id).best * 100) }}%</span>
-        <span v-else>未闯关</span>
-      </div>
-    </button>
-  </div>
+  <template v-for="(g, gi) in groups" :key="g.name">
+    <div v-if="gi > 0" class="section-title">
+      <span>{{ g.name }}</span>
+    </div>
+    <div class="lesson-grid">
+      <button v-for="l in g.lessons" :key="l.id" class="card lesson-card" @click="emit('start-lesson', l.id)">
+        <span v-if="statOf(l.id).cleared" class="badge-clear">🏅</span>
+        <div class="lesson-no">第 {{ l.id }} 课</div>
+        <div class="lesson-title">{{ l.title }}</div>
+        <div class="bar">
+          <i :style="{ width: masteredOf(l.id, l.words.length).pct + '%' }" />
+        </div>
+        <div class="lesson-meta">
+          <span>{{ masteredOf(l.id, l.words.length).n }} / {{ l.words.length }} 词</span>
+          <span v-if="statOf(l.id).best">最佳 {{ Math.round(statOf(l.id).best * 100) }}%</span>
+          <span v-else>未闯关</span>
+        </div>
+      </button>
+    </div>
+  </template>
 </template>

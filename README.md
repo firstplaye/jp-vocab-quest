@@ -39,12 +39,19 @@
 
 ## 词库
 
-- 共 **23 课 / 459 个词条**，覆盖第 1–19 课以及第 28–31 课
+- 共 **31 关 / 597 个词条**
+  - **第 1–19 课、第 28–31 课**：来自《软件工程师日语词汇表》（459 个词条）
+  - **第 32–38 课 + 开发现场高频动词（补充）**：来自《安信_SES技术日语词汇扩充表》（138 个词条，
+    IT 基础与编程 / 系统开发与设计 / 数据库与 SQL / 测试与质量管理 / 故障排查与系统维护 /
+    版本管理与开发工具 / 日本 IT 项目现场沟通 / 高频动词）
 - 每课一个关卡，词条包含：日语词形、假名读音、中文释义
 
-词库由 `scripts/parse-vocab.mjs` 从 `scripts/source/vocab-raw.txt`（Word 词汇表导出的纯文本）解析生成，
-产物是 `src/data/lessons.json`。原文档中因换行折断、缺失读音的少量词条在脚本中的
-`PATCH_WORDS` / `ADD_WORDS` / `DROP_WORDS` 里做了人工校对。
+词库由 `scripts/parse-vocab.mjs` 生成，产物是 `src/data/lessons.json`，输入有两份：
+
+- `scripts/source/vocab-raw.txt`（Word 词汇表导出的纯文本）。原文档中因换行折断、缺失读音的少量词条
+  在脚本中的 `PATCH_WORDS` / `ADD_WORDS` / `DROP_WORDS` 里做了人工校对
+- `scripts/source/vocab-extra.tsv`（《安信_SES技术日语词汇扩充表.xlsx》的「单词总表」导出，
+  制表符分隔：课次 / 标题 / 日语单词 / 读音 / 中文意思 / 学习备注）
 
 重新生成词库：
 
@@ -94,6 +101,7 @@ src/
 scripts/
   parse-vocab.mjs            词库解析脚本
   source/vocab-raw.txt       词汇表原始文本
+  source/vocab-extra.tsv     SES 扩充词表(由 xlsx 的「单词总表」导出)
 ```
 
 ## 判定规则
