@@ -76,10 +76,13 @@ const fieldText = computed(() => parts.value.kana + pendingText.value)
 const answerText = computed(() => finalize(raw.value, kanaScript.value))
 
 /**
- * 同一个输入的两种读法(标准: nni → んに / 宽松: nni → んい),
- * 「ん + 元音」的词打 hannei 也算对, 见 romaji.js 的 finalizeVariants()
+ * 同一个输入的几种读法(默认: nni → んい / 宽松: genin → げんいん / 输入法: annai → あんない),
+ * 只要有一种和答案一致就算对, 见 romaji.js 的 finalizeVariants()
  */
 const answerVariants = computed(() => finalizeVariants(raw.value, kanaScript.value))
+
+/** 系统输入法的读法(双 n 拆开: annai → あんない), 只用于答对后的提示文案 */
+const imeReading = computed(() => finalize(raw.value, kanaScript.value, { nasal: 'ime' }))
 
 const placeholder = computed(() =>
   kanaScript.value === 'katakana' ? '直接打罗马字，例：kopi- → コピー' : '直接打罗马字，例：ka → か'
@@ -160,7 +163,7 @@ function onPaste(e) {
  * 触屏路径: 输入框是真实 <input>, 每次输入都从它的完整内容重算(幂等)。
  * 末尾「nn」在显示上被预览成了「ん」, 那个「ん」并不在 raw 里 ——
  * 所以「接着往后打」的情况要用 mergeInputValue() 接回 raw, 否则
- * nn 之后再打 i 接不上, 会变成「んい」而不是「んに」。
+ * 预览的「ん」会被当成真·假名留下来, 后面的 i 就接不上了。
  */
 function applyRaw(el) {
   const view = fieldText.value // 上一次渲染进 <input> 的文本(带 nn → ん 预览)
@@ -240,7 +243,14 @@ function submit() {
   if (r.status === 'correct') {
     streak.value += 1
     bestStreak.value = Math.max(bestStreak.value, streak.value)
-    feedback.value = { status: 'correct', kanaAlt: !!r.kanaAlt, romajiAlt: r.variantIndex > 0 }
+    const matched = answerVariants.value[r.variantIndex] ?? ''
+    feedback.value = {
+      status: 'correct',
+      kanaAlt: !!r.kanaAlt,
+      romajiAlt: r.variantIndex > 0,
+      // 提示文案要区分是「单个 n 当拨音」还是「双 n 拆成 んに」
+      romajiDoubleN: r.variantIndex > 0 && matched === imeReading.value,
+    }
     record(true)
     setTimeout(() => {
       if (feedback.value?.status === 'correct') next()
@@ -386,8 +396,8 @@ const optionClass = (opt) => {
           @keydown.enter="onEnter"
         />
         <p class="ime-note">
-          直接打罗马字，不用切换输入法；非假名字符会被忽略 · 拨音后面接元音（んい・んえ）打
-          <code>n'</code> 或 <code>nn</code> 都算对
+          直接打罗马字，不用切换输入法；非假名字符会被忽略 · 双 <code>n</code> 固定读作「ん」，
+          要打「んに」请写 <code>n'ni</code>（<code>kon'nichiwa</code> → こんにちは）
         </p>
       </template>
 
@@ -410,7 +420,12 @@ const optionClass = (opt) => {
           <span v-if="current.kana !== current.jp" class="jp-mini">（{{ current.kana }}）</span>
           <div v-if="feedback.kanaAlt" class="jp-mini">外来语通常写作片假名，平假名也接受</div>
           <div v-if="feedback.romajiAlt" class="jp-mini">
-            拨音后面接元音（んい・んえ）标准写法是 <code>n'</code>，这两种写法都算对
+            <template v-if="feedback.romajiDoubleN">
+              双 <code>n</code> 固定读作「ん」，要打「んに」可以写 <code>n'ni</code>，这两种写法都算对
+            </template>
+            <template v-else>
+              单个 <code>n</code> 后面跟元音默认读作な行（に），拨音请写 <code>n'</code>，两种读法都算对
+            </template>
           </div>
         </template>
         <template v-else-if="feedback.status === 'kanaType'">

@@ -78,14 +78,18 @@ const VOWEL_RE = /[aiueoy]/
  * 把「罗马字 + 假名」的混合文本转换成假名。
  * @param {string} raw 输入框里的原始文本
  * @param {'hiragana'|'katakana'} [script] 输出哪种假名
- * @param {{forceNasal?: boolean}} [opts]
- *   forceNasal: 「n」后面跟元音时也当拨音, 即 nni → んい、nna → んあ(默认是 んに / んな)
+ * @param {{nasal?: 'default'|'nasal'|'ime'}} [opts]
+ *   nasal: 「n」的读法。
+ *     'default': 双 n 一律是拨音(nni → んい、nna → んあ), 单个 n 后面接元音是な行(ni → に);
+ *     'nasal':   单个 n 后面接元音也当拨音(ni → んい);
+ *     'ime':     双 n 后面接元音时按系统输入法拆开(nni → んに)。
+ *     'nasal' / 'ime' 只用于判定时的宽松读法, 界面输入固定用 'default'。
  * @returns {{kana: string, pending: string}}
  *   kana: 已经能确定的假名; pending: 末尾还没打完的罗马字(例如只打了个 "k")
  */
 export function convert(raw, script = 'hiragana', opts = {}) {
   const katakana = script === 'katakana'
-  const forceNasal = !!opts.forceNasal
+  const nasal = opts.nasal ?? 'default'
   const emit = (k) => (katakana ? toKatakana(k) : k)
 
   let out = ''
@@ -119,16 +123,18 @@ export function convert(raw, script = 'hiragana', opts = {}) {
         }
         if (second === 'n') {
           const third = buf[2]
-          // 末尾只有「nn」时先不急着判定: 打字到此可能是「ん」也可能是「んな」
+          // 末尾只有「nn」时先不急着判定: 还要等下一个键才知道后面接什么
+          // (显示上先按「ん」预览, 见 previewPending)
           if (third === undefined) break
-          // 「nna」= んな → 前一个 n 是 ん; 「nnp」= んぱ → 两个 n 一起是 ん
+          // 双 n 默认整个读成拨音: nni → んい、nna → んあ。
+          // 想打「んに」请写 n'ni(kon'nichiwa → こんにちは)。
+          // nasal: 'ime' 时改用系统输入法的拆法: nni → んに
           out += emit('ん')
-          // forceNasal: 后面接元音时也把两个 n 一起吃掉, 让元音自己成假名(nni → んい)
-          buf = buf.slice(forceNasal ? 2 : VOWEL_RE.test(third) ? 1 : 2)
+          buf = buf.slice(nasal === 'ime' && VOWEL_RE.test(third) ? 1 : 2)
           continue
         }
-        // forceNasal: 「ni」也读成「んい」(标准读法是「に」)
-        if (forceNasal && second !== undefined && second !== 'y' && VOWEL_RE.test(second)) {
+        // nasal: 'nasal' 时「ni」也读成「んい」(标准读法是「に」)
+        if (nasal === 'nasal' && second !== undefined && second !== 'y' && VOWEL_RE.test(second)) {
           out += emit('ん')
           buf = buf.slice(1)
           continue
@@ -172,7 +178,7 @@ export function convert(raw, script = 'hiragana', opts = {}) {
  * 提交答案时用: 把末尾没打完的罗马字补完(「n」→「ん」), 其余不完整的忽略。
  * @param {string} raw 输入框里的原始文本
  * @param {'hiragana'|'katakana'} [script] 输出哪种假名
- * @param {{forceNasal?: boolean}} [opts] 见 convert()
+ * @param {{nasal?: 'default'|'nasal'|'ime'}} [opts] 见 convert()
  * @returns {string} 最终答案
  */
 export function finalize(raw, script = 'hiragana', opts = {}) {
@@ -182,30 +188,33 @@ export function finalize(raw, script = 'hiragana', opts = {}) {
 }
 
 /**
- * 同一串罗马字的两种读法, 判定时两种都接受:
- *   标准读法: nni → んに、nna → んな (和系统输入法一致)
- *   宽松读法: nni → んい、nna → んあ (n 一律当拨音)
- * 「ん + 元音」的词(はんえい / げんいん / せんい …)标准写法要打 n'(han'ei),
- * 但很多人会直接打 hannei / hanei, 按标准读法就变成了 はんねい / はねい。
- * 两种读法里只要有一种和答案一致就算对。
+ * 同一串罗马字的几种读法, 判定时都接受:
+ *   默认读法: nn → ん (nni → んい、nna → んあ)
+ *   宽松读法: 单个 n 后面接元音也当拨音 (genin → げんいん)
+ *   输入法读法: 双 n 后面接元音拆开 (annai → あんない、konnichiwa → こんにちわ)
+ * 界面上按默认读法显示, 但「んい」「んに」这类组合都允许用户按自己习惯的写法打,
+ * 只要有一种读法和答案一致就算对。
  * @param {string} raw 输入框里的原始文本
  * @param {'hiragana'|'katakana'} [script]
- * @returns {string[]} 去重后的候选答案
+ * @returns {string[]} 去重后的候选答案(第 0 个是界面上的默认读法)
  */
 export function finalizeVariants(raw, script = 'hiragana') {
-  const primary = finalize(raw, script)
-  const nasal = finalize(raw, script, { forceNasal: true })
-  return nasal === primary ? [primary] : [primary, nasal]
+  const list = [
+    finalize(raw, script),
+    finalize(raw, script, { nasal: 'nasal' }),
+    finalize(raw, script, { nasal: 'ime' }),
+  ]
+  return [...new Set(list)]
 }
 
 /**
  * 显示用: 末尾还没打完的罗马字里, 只有「nn」是能确定的 —— 它就是「ん」,
- * 只是还得留着「nna → んな」的余地, 所以不能真的转换掉。
- * 这里让它在屏幕上先显示成「ん」(跟系统输入法一样), 继续按键时再重新判定。
- *   nn  → ん      (再打 i 就变成 んに)
+ * 只是还不知道后面要不要接元音(nn + i 也有可能是「んに」的写法),
+ * 所以不能真的转换掉。这里让它在屏幕上先显示成「ん」(跟系统输入法一样), 继续按键时再重新判定。
+ *   nn  → ん      (再打 i 还是 んい)
  *   n   → n       (可能是 na / ni …, 只能原样显示)
  *
- * 注意: 只用于「显示」。千万不要把结果写回输入状态, 否则「nna」会变成「んあ」。
+ * 注意: 只用于「显示」。千万不要把结果写回输入状态, 否则「nni」会变成「んい」而不是「んんい」。
  * @param {string} pending convert() 返回的未完成罗马字
  * @param {'hiragana'|'katakana'} [script] 显示哪种假名
  */
@@ -217,7 +226,7 @@ export function previewPending(pending, script = 'hiragana') {
 /**
  * 触屏路径用: <input> 里现在是 `value`, 上一次写进去的文本是 `view`(可能带着 nn→ん 的预览)。
  * 用户只是在末尾接着打字时, 预览出来的那个「ん」还得退回成「nn」——
- * 直接拿输入框内容重算的话, 「nn」之后再打 i 会变成「んい」而不是「んに」。
+ * 直接拿输入框内容重算的话, 预览的「ん」会当成真·假名留下来, 后面的 i 就接不上了。
  * 退格 / 光标跳转 / 整段替换分不出是哪种情况, 就按输入框里现有的假名重算。
  * @param {string} raw 当前状态(已确定假名 + 未打完的罗马字)
  * @param {string} value <input> 现在的完整内容
